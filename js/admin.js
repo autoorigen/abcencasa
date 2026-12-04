@@ -75,6 +75,8 @@
   $$("[data-tab]").forEach((b) => b.addEventListener("click", () => {
     $$("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
     ["horario", "ganancias", "confirmaciones"].forEach((t) => ($("#t-" + t).hidden = t !== b.dataset.tab));
+    // En celulares la tabla queda debajo de los totales: llevar la vista al contenido elegido
+    if ($("#tabs-adm").getBoundingClientRect().top > 160) $("#tabs-adm").scrollIntoView({ behavior: "smooth", block: "start" });
   }));
 
   // ---- Cálculos ----
@@ -116,9 +118,15 @@
 
     // Tabla tipo Excel
     $("#tabla").innerHTML = `<thead><tr><th class="rn"></th><th>Niño / niña</th><th class="n">Sesiones</th><th class="n">Horas programadas</th><th class="n">Valor programado</th><th class="n">Horas confirmadas</th><th class="n">Ganado</th><th class="n">Pendiente</th></tr></thead>
-      <tbody>${filas.map((f, i) => `<tr><td class="rn">${i + 1}</td><td><span class="col" style="background:${esc(f.n.color)}"></span>${esc(f.n.nombre)} <small style="color:#777">(${esc(f.n.edad)})</small></td>
-        <td class="n">${f.confirmadas}/${f.sesiones}</td><td class="n">${f.hp}</td><td class="n">${pesos(f.vp)}</td><td class="n">${f.hc}</td><td class="n"><b>${pesos(f.vc)}</b></td><td class="n">${pesos(f.vpend)}</td></tr>`).join("")}</tbody>
-      <tfoot><tr><td class="rn" style="background:var(--carbon)"></td><td>Total semana</td><td class="n">${t.confirmadas}/${t.sesiones}</td><td class="n">${t.hp}</td><td class="n">${pesos(t.vp)}</td><td class="n">${t.hc}</td><td class="n big">${pesos(t.vc)}</td><td class="n">${pesos(t.vpend)}</td></tr></tfoot>`;
+      <tbody>${filas.map((f, i) => `<tr><td class="rn">${i + 1}</td><td class="nom"><span class="col" style="background:${esc(f.n.color)}"></span>${esc(f.n.nombre)}&nbsp;<small style="color:#777">(${esc(f.n.edad)})</small></td>
+        <td class="n" data-l="Sesiones confirmadas">${f.confirmadas}/${f.sesiones}</td><td class="n" data-l="Horas programadas">${f.hp}</td><td class="n" data-l="Valor programado">${pesos(f.vp)}</td><td class="n" data-l="Horas confirmadas">${f.hc}</td><td class="n" data-l="Ganado"><b>${pesos(f.vc)}</b></td><td class="n" data-l="Pendiente">${pesos(f.vpend)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td class="rn" style="background:var(--carbon)"></td><td class="nom">Total semana</td><td class="n" data-l="Sesiones confirmadas">${t.confirmadas}/${t.sesiones}</td><td class="n" data-l="Horas programadas">${t.hp}</td><td class="n" data-l="Valor programado">${pesos(t.vp)}</td><td class="n" data-l="Horas confirmadas">${t.hc}</td><td class="n big" data-l="Ganado">${pesos(t.vc)}</td><td class="n" data-l="Pendiente">${pesos(t.vpend)}</td></tr></tfoot>`;
+
+    // Misma tabla en tarjetas para celulares
+    const tarjeta = (titulo, f, color, extra) => `<div class="tn${extra || ""}" style="--k:${esc(color)}"><h4><span>${titulo}</span><span>${pesos(f.vc)}</span></h4><dl>
+      <div><dt>Sesiones confirmadas</dt><dd>${f.confirmadas}/${f.sesiones}</dd></div><div><dt>Horas confirmadas</dt><dd>${f.hc} de ${f.hp} h</dd></div>
+      <div><dt>Valor programado</dt><dd>${pesos(f.vp)}</dd></div><div><dt>Pendiente</dt><dd>${pesos(f.vpend)}</dd></div></dl></div>`;
+    $("#tarjetas").innerHTML = filas.map((f) => tarjeta(`${esc(f.n.nombre)} <small style="font-family:var(--f-texto);font-size:13px;color:#777">(${esc(f.n.edad)})</small>`, f, f.n.color)).join("") + tarjeta("Total semana", t, "#50C8F8", " total");
 
     // Barras por día
     const porDia = DIAS.map((d, i) => {
@@ -130,8 +138,12 @@
     $("#barras").innerHTML = porDia.map((x) => `<div class="barra"><span>${x.d}</span><div class="pista"><i style="width:${(x.c / max) * 100}%;background:#1a9a5a"></i><i style="width:${(x.p / max) * 100}%;background:#bfe6f6"></i></div><span class="v">${pesos(x.c + x.p)}</span></div>`).join("");
 
     // Confirmaciones
-    const lista = [...db.confirmaciones].reverse();
-    $("#lista-conf").innerHTML = lista.length ? lista.map((c) => { const n = nino(c.nino); return `<div class="conf"><div><b>${esc(n.nombre)}</b> · ${DIAS[c.dia]} ${hora12(c.inicio)} · ${c.horas} h<br><small>${c.nota ? esc(c.nota) + " · " : ""}${esc(c.fecha)}</small></div><span class="v">${pesos(valor(c))}</span></div>`; }).join("") : `<p class="vacio">Aún no hay confirmaciones.</p>`;
+    $("#lista-conf").innerHTML = db.confirmaciones.length ? db.ninos.map((n) => {
+      const cs = db.confirmaciones.filter((c) => c.nino === n.id).sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio));
+      if (!cs.length) return "";
+      const tot = cs.reduce((a, c) => a + valor(c), 0);
+      return `<div class="conf-grupo"><h3><span><span class="col" style="display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:8px;background:${esc(n.color)}"></span>${esc(n.nombre)}</span><span>${pesos(tot)}</span></h3>${cs.map((c) => `<div class="conf" style="margin-bottom:8px"><div><b>${DIAS[c.dia]}</b> · ${hora12(c.inicio)} · ${c.horas} h<br><small>${c.nota ? esc(c.nota) + " · " : ""}${esc(c.fecha)}</small></div><span class="v">${pesos(valor(c))}</span></div>`).join("")}</div>`;
+    }).join("") + `<div class="totalbox" style="margin-top:18px;display:flex;justify-content:space-between"><span>Total confirmado de la semana</span><span>${pesos(t.vc)}</span></div>` : `<p class="vacio">Aún no hay confirmaciones.</p>`;
 
     // Botones de cada sesión
     $$("[data-conf]").forEach((b) => b.addEventListener("click", () => abrirConf(b.dataset.conf)));
@@ -192,6 +204,25 @@
     e.preventDefault();
     db.sesiones.push({ id: "s" + Date.now(), nino: $("#s-nino").value, dia: +$("#s-dia").value, inicio: $("#s-inicio").value, horas: parseFloat($("#s-horas").value) });
     guardar(); pintar(); cerrar($("#m-ses"));
+  });
+
+  // ---- Agregar niño ----
+  const PALETA = ["#50C8F8", "#FF8A7A", "#7FD8B6", "#FFC94A", "#B59BE0", "#F7A8C8", "#8FD3E8", "#C9B48A"];
+  $("#nuevo-nino").addEventListener("click", () => {
+    $("#n-dia").innerHTML = `<option value="">Sin sesión por ahora</option>` + opcionesDias();
+    $("#f-nino").reset(); abrir($("#m-nino"));
+  });
+  $("#f-nino").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = $("#n-nombre").value.trim(), edad = $("#n-edad").value.trim();
+    if (!nombre) return;
+    const id = "n" + Date.now();
+    db.ninos.push({ id, nombre, edad, color: PALETA[db.ninos.length % PALETA.length] });
+    if ($("#n-dia").value !== "") {
+      const horas = parseFloat($("#n-horas").value);
+      if (horas > 0) db.sesiones.push({ id: "s" + Date.now(), nino: id, dia: +$("#n-dia").value, inicio: $("#n-inicio").value || "08:00", horas });
+    }
+    guardar(); pintar(); cerrar($("#m-nino"));
   });
 
   // ---- Exportar ----
