@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="robots" content="noindex">
+<title>Generar código de acceso · ABC en casa</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  body{background:var(--cielo-claro)} .caja{max-width:560px;margin:40px auto;background:#fff;border-radius:22px;padding:32px;box-shadow:var(--sombra)}
+  .salida{background:#2B2B2B;color:#fff;border-radius:14px;padding:16px;font-family:monospace;font-size:13px;word-break:break-all;white-space:pre-wrap}
+  .codigo{font-family:Fredoka;font-size:34px;font-weight:700;letter-spacing:.06em;color:var(--profundo);text-align:center;margin:8px 0}
+  ol li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="caja">
+  <img src="../assets/img/logo.png" alt="ABC en casa" style="height:80px;margin:0 auto 10px">
+  <h1 style="font-size:28px;text-align:center">Generar código de acceso</h1>
+  <p style="font-size:15px">Herramienta interna. Úsala cada vez que una familia te pague un plan.</p>
+  <form id="f">
+    <div class="campo"><label for="plan">Plan</label><select id="plan"></select></div>
+    <div class="campo"><label for="vence">Vence el</label><input id="vence" type="date" required></div>
+    <div class="campo"><label for="nota">Nota (nombre de la familia, opcional)</label><input id="nota" placeholder="Ej.: Familia Gómez"></div>
+    <button class="btn btn-primario">Generar código</button>
+  </form>
+  <div id="res" hidden>
+    <h2 style="font-size:20px;margin-top:26px">1. Envía este código por WhatsApp</h2>
+    <p class="codigo" id="cod"></p>
+    <a class="btn btn-oscuro btn-sm" id="copiar-msg" href="#">Copiar mensaje para la familia</a>
+    <h2 style="font-size:20px;margin-top:26px">2. Pega esta línea en <code>js/codigos.js</code></h2>
+    <p style="font-size:15px">Dentro de los corchetes <code>[ ]</code>, debajo de la última línea. Luego vuelve a subir ese archivo a la web.</p>
+    <div class="salida" id="linea"></div>
+    <a class="btn btn-borde btn-sm" id="copiar-linea" href="#" style="margin-top:10px">Copiar línea</a>
+    <p class="mensaje-form" id="ok" role="status"></p>
+  </div>
+</div>
+<script src="../js/config.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const planes = (window.ABC && window.ABC.planes) || [];
+$("#plan").innerHTML = planes.map((p) => `<option value="${p.id}">${p.nombre}</option>`).join("");
+const sugerir = () => { const d = new Date(); d.setDate(d.getDate() + 31); $("#vence").value = d.toISOString().slice(0, 10); };
+$("#plan").addEventListener("change", sugerir); sugerir();
+
+const ALF = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O ni 1/I para evitar confusiones
+const trozo = () => { const r = crypto.getRandomValues(new Uint8Array(4)); return [...r].map((b) => ALF[b % ALF.length]).join(""); };
+async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+
+let mensaje = "", linea = "";
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const codigo = `ABC-${trozo()}-${trozo()}`;
+  const plan = planes.find((p) => p.id === $("#plan").value);
+  const nota = $("#nota").value.replace(/["\\]/g, "");
+  linea = `  { hash: "${await sha256(codigo)}", plan: "${plan.id}", vence: "${$("#vence").value}", nota: "${nota}" },`;
+  mensaje = `¡Gracias por tu compra! 🎉 Tu código para el ${plan.nombre} es: ${codigo}\nEntra en el Área de familias de nuestra web y escríbelo. Vigente hasta el ${$("#vence").value}.`;
+  $("#cod").textContent = codigo; $("#linea").textContent = linea; $("#res").hidden = false; $("#ok").textContent = "";
+});
+const copiar = (t, m) => (e) => { e.preventDefault(); navigator.clipboard.writeText(t()).then(() => $("#ok").textContent = m); };
+$("#copiar-msg").addEventListener("click", copiar(() => mensaje, "Mensaje copiado."));
+$("#copiar-linea").addEventListener("click", copiar(() => linea, "Línea copiada."));
+</script>
+</body>
+</html>
